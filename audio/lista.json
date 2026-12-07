@@ -11,7 +11,6 @@
  "x-nenhuma-condenacao": "audio/o-homem-nenhuma-condenacao.m4a",
  "x-estradas": "audio/estradas.m4a",
  "x-conheci-um-grande-amigo": "audio/conheci-um-grande-amigo.m4a",
- "x-por-amor": "audio/por-amor.m4a",
  "x-vaso-novo": "audio/vaso-novo.m4a",
  "x-amar-e-perdoar": "audio/amar-e-perdoar.m4a",
  "x-quero-que-valorize": "audio/quero-que-valorize.m4a",
@@ -21,10 +20,9 @@
  "x-importante-e-a-rosa": "audio/importante-e-a-rosa.m4a",
  "s033": "audio/oh-maria.m4a",
  "s032": "audio/super-abraco.m4a",
- "s079": "audio/super-abraco.m4a",
  "s045": "audio/novas-todas-as-coisas.m4a",
  "s037": "audio/louvai-ao-senhor.m4a",
- "s068": "audio/louvai-ao-senhor.m4a",
  "s036": "audio/eu-danco-pra-jesus.m4a",
- "s067": "audio/eu-danco-pra-jesus.m4a"
+ "rprincipioefim-dom": "audio/principio-e-fim.m4a",
+ "ramareperdoar-dom": "audio/amar-e-perdoar.m4a"
 }
