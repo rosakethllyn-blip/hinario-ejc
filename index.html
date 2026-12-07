@@ -121,6 +121,27 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .player-lbl{font-weight:700;color:var(--wine);font-size:14px;white-space:nowrap}
 .player audio{flex:1;min-width:0;height:40px}
 .tag.au{color:var(--chord)}
+.rot-head{margin:18px 0 6px}
+.rot-head h2{font-family:var(--display);color:var(--wine);font-size:26px;margin:0}
+.rot-head p{margin:2px 0 0;color:var(--muted);font-size:13px}
+.rot-tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:10px 0 6px;padding-bottom:4px}
+.rot-item{display:grid;grid-template-columns:62px 1fr;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.rot-item.agora{background:var(--wine-soft);border-radius:12px;padding:12px 10px;margin:0 -10px}
+.rot-hora{font-variant-numeric:tabular-nums;font-weight:700;color:var(--wine);font-size:15px;padding-top:1px}
+.rot-tit{font-weight:700;font-size:16px;line-height:1.3}
+.rot-fala{color:var(--muted);font-size:13px;margin-top:2px}
+.rot-fala b{color:var(--ink);font-weight:600}
+.rot-badge{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;border-radius:999px;padding:2px 8px;margin-right:6px;vertical-align:2px;background:var(--men);color:var(--ink)}
+.rot-bloco{margin-top:8px}
+.rot-rot{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+.rot-bloco ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
+.rot-bloco li{font-size:14.5px;line-height:1.35}
+.rot-bloco li.ponto::before{content:"•";color:var(--wine);margin-right:6px}
+.rot-musica{background:none;border:0;padding:0;color:var(--chord);font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer;text-align:left;font-size:14.5px}
+.rot-musica::before{content:"♪ ";text-decoration:none;display:inline-block;margin-right:2px}
+.rot-lista p{margin:6px 0;font-size:14.5px}
+.rot-lista h3{font-size:15px;margin:16px 0 4px;color:var(--wine)}
+.rot-lista .lbl2{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-top:8px}
 .tag.ed{color:var(--wine);border-color:var(--wine-soft);background:var(--wine-soft)}
 .editing .cl.k{cursor:pointer;background:var(--wine-soft);border-radius:4px;padding:0 .3em;margin-right:.15em}
 .editing .k{cursor:pointer;border-radius:3px}
@@ -202,6 +223,7 @@ textarea.src{width:100%;min-height:55vh;border:1px solid var(--line);border-radi
     <div class="bar">
       <button class="iconbtn" id="back" hidden aria-label="Voltar para a lista">←</button>
       <h1 class="brand" id="brand"><small>Encontro de Jovens com Cristo</small>Hinário EJC 2026</h1>
+      <button class="iconbtn" id="roteiroBtn" title="Roteiro do encontro (equipe)">Roteiro</button>
       <button class="iconbtn" id="chordToggle" aria-pressed="true" title="Mostrar ou esconder a cifra">Cifra</button>
     </div>
     <div id="listControls">
@@ -556,7 +578,88 @@ function syncAudio() {
   const au = host.querySelector('audio');
   au.addEventListener('play', () => { try { if ('mediaSession' in navigator && song) navigator.mediaSession.metadata = new MediaMetadata({ title: song.title, artist: 'Hinário EJC 2026', artwork: [{ src: 'icon-512.png', sizes: '512x512', type: 'image/png' }] }); } catch {} });
 }
+/* ---------- Roteiro do encontro (só com a senha da equipe) ---------- */
+const ROT_TABS = [['sexta', 'Sexta'], ['sabado', 'Sábado'], ['domingo', 'Domingo'], ['escala', 'Escala'], ['materiais', 'Materiais'], ['pontos', 'Pendências']];
+const ROT_DATA = { sexta: '2026-12-18', sabado: '2026-12-19', domingo: '2026-12-20' };
+const ROT_ALIAS = {
+  'hey my brother': 'Hey, my brother', 'pout-pourri regozijai': 'Regozijai', 'pout-pourri da alegria': 'Alegria',
+  'la vem o crocodilo': 'Animais', 'rodar o peao': 'Peão 1', 'rodar o piao': 'Peão 1', 'momento peao': 'Peão 1', 'leaozinho': 'Leão',
+  'musica dos crachas': 'Crachá', 'cade meus amigos': 'Cadê os meus amigos?', 'o senhor abencoai': 'Canto das refeições',
+  'ao senhor agradecemos': 'Canto das refeições', 'alfa e omega': 'Alfa ômega', 'nenhuma condenacao ha': 'Nenhuma condenação',
+  'o importante e a rosa': 'O importante é a rosa', 'o homem': 'O Homem', 'coracao do pai // campeoes da vida': 'Coração do pai',
+  'pout-pourri o nos aqui': 'Ó nós aqui', '1, 2, 3, 4, 4, 3, 2, 1': '1, 2, 3, 4', 'salmo 100': 'Salmo 100', 'transportes': 'Transportes',
+};
+function rotNorm(s) { return norm(String(s).replace(/\([^)]*\)/g, '').replace(/[“”"!?…]/g, '').replace(/\s+/g, ' ').trim()); }
+function rotSong(text, day) {
+  const k = rotNorm(text); const alvo = ROT_ALIAS[k] ? norm(ROT_ALIAS[k]) : k;
+  const c = S.songs.filter(s => norm(s.title) === alvo || rotNorm(s.title) === alvo);
+  if (!c.length) return null;
+  return (c.find(s => s.day === day) || c.find(s => s.day === 'transito') || c[0]).id;
+}
+function rotAgora() {
+  const agora = new Date(), hoje = agora.getFullYear() + '-' + String(agora.getMonth() + 1).padStart(2, '0') + '-' + String(agora.getDate()).padStart(2, '0');
+  const dia = Object.keys(ROT_DATA).find(d => ROT_DATA[d] === hoje); if (!dia || !S.rot) return null;
+  const min = agora.getHours() * 60 + agora.getMinutes(); let atual = null;
+  (S.rot.dias.find(d => d.id === dia) || { itens: [] }).itens.forEach((it, i) => { const [h, m] = it.hora.split('h').map(Number); if (h * 60 + m <= min) atual = i; });
+  return atual == null ? null : { dia, i: atual };
+}
+async function loadRoteiro() {
+  if (typeof client === 'undefined' || !client) return;   // ainda conectando: tenta de novo no próximo desenho da tela
+  S.rotErr = ''; S.rotLoading = true; render();
+  try {
+    const { data, error } = await client.from('hinario_docs').select('data').eq('col', 'roteiro').eq('id', 'encontro').maybeSingle();
+    if (error) throw error;
+    if (!data) { S.rotErr = 'Sua senha não dá acesso ao roteiro. Saia e entre de novo com a senha da equipe.'; }
+    else S.rot = data.data;
+  } catch (e) { S.rotErr = 'Não deu para carregar o roteiro. Confira a internet.'; }
+  S.rotLoading = false; render();
+}
+function renderRoteiro() {
+  $('#back').hidden = false; $('#listControls').hidden = true; $('#savebarHost').innerHTML = '';
+  $('#brand').innerHTML = '<small>EJC Barbalha 2026</small>Roteiro do Encontro';
+  let h = '';
+  if (needLogin() || S.login === 'roteiro') {
+    main.innerHTML = loginHTML('Para ver o roteiro, entre com a senha da equipe.'); return;
+  }
+  if (!S.rot) { main.innerHTML = `<div class="note">${S.rotErr ? '<b>' + esc(S.rotErr) + '</b>' : 'Carregando o roteiro…'}</div>`; if (!S.rotLoading && !S.rotErr) loadRoteiro(); return; }
+  const tab = S.rotTab || (rotAgora() || {}).dia || 'sexta';
+  h += `<div class="rot-head"><h2>${esc(S.rot.titulo)}</h2><p>Atualizado em ${esc(S.rot.atualizado)} · toque numa música para abrir a letra e a cifra</p></div>`;
+  h += `<div class="rot-tabs" role="group" aria-label="Parte do roteiro">${ROT_TABS.map(([v, l]) => `<button class="tab" data-rottab="${v}" aria-pressed="${tab === v}">${l}</button>`).join('')}</div>`;
+  const dia = S.rot.dias.find(d => d.id === tab);
+  if (dia) {
+    const ag = rotAgora();
+    dia.itens.forEach((it, i) => {
+      const agora = ag && ag.dia === dia.id && ag.i === i;
+      const badge = it.tipo === 'circulo' ? '<span class="rot-badge">Círculo</span>' : it.tipo === 'sociodrama' ? '<span class="rot-badge">Sociodrama</span>' : it.tipo === 'po' ? '<span class="rot-badge">Pó</span>' : '';
+      h += `<div class="rot-item${agora ? ' agora' : ''}"${agora ? ' id="rotAgora"' : ''}><div class="rot-hora">${esc(it.hora)}</div><div>`;
+      h += `<div class="rot-tit">${badge}${esc(it.titulo)}${agora ? ' <span class="rot-badge">agora</span>' : ''}</div>`;
+      if (it.palestrante) h += `<div class="rot-fala">Palestrante: <b>${esc(it.palestrante)}</b></div>`;
+      for (const b of it.blocos) {
+        h += `<div class="rot-bloco">${b.rotulo ? `<div class="rot-rot">${esc(b.rotulo)}</div>` : ''}<ul>`;
+        for (const x of b.itens) {
+          const sid = x.tipo === 'linha' ? rotSong(x.t, dia.id) : null;
+          h += sid ? `<li><button class="rot-musica" data-open="${esc(sid)}" data-from="roteiro">${esc(x.t)}</button></li>` : `<li class="${x.tipo === 'ponto' ? 'ponto' : ''}">${esc(x.t)}</li>`;
+        }
+        h += '</ul></div>';
+      }
+      h += '</div></div>';
+    });
+  } else {
+    const L = S.rot[tab] || [];
+    h += '<div class="rot-lista">';
+    for (const l of L) {
+      if (/^(Sexta-feira|Sábado|Domingo) ·/.test(l) || /^(Na plenária)$/.test(l)) h += `<h3>${esc(l)}</h3>`;
+      else if (/^(Turno da|HOMENS$|MULHERES$)/.test(l)) h += `<div class="lbl2">${esc(l)}</div>`;
+      else if (/^\d+\.$/.test(l)) h += `<p><b>${esc(l)}</b> `;
+      else h += `<p>${esc(l.replace(/^•\s*/, '• '))}</p>`;
+    }
+    h += '</div>';
+  }
+  main.innerHTML = h;
+  const el = document.getElementById('rotAgora'); if (el && !S.rotScrolled) { S.rotScrolled = true; el.scrollIntoView({ block: 'center' }); }
+}
 function render() {
+  if (S.view === 'roteiro' && !S.cur) { renderRoteiro(); syncAudio(); return; }
   if (S.cur) renderSong(); else renderList();
   syncAudio();
   renderSheet();
@@ -670,22 +773,25 @@ function alertNote(t) { const d = document.createElement('div'); d.className = '
 /* ---------- eventos ---------- */
 document.addEventListener('click', ev => {
   const t = ev.target.closest('.pill, button, .k'); if (!t) return;
+  if (t.dataset.rottab) { S.rotTab = t.dataset.rottab; window.scrollTo(0, 0); return render(); }
+  if (t.id === 'roteiroBtn') { S.view = S.view === 'roteiro' && !S.cur ? 'hinario' : 'roteiro'; S.cur = null; S.edit = null; location.hash = S.view === 'roteiro' ? 'roteiro' : ''; window.scrollTo(0, 0); return render(); }
   if (t.matches('.tab')) { S.day = t.dataset.day; store.set('day', S.day); return render(); }
   if (t.dataset.open) { S.cur = t.dataset.open; S.showHist = false; location.hash = 'm-' + S.cur; window.scrollTo(0, 0); return render(); }
   if (t.id === 'back') { if (S.edit && S.edit.dirty && !S.edit.leaveOk) { S.edit.leaveOk = true; S.msg = 'Você tem alterações não salvas. Toque em ← de novo para sair sem salvar.'; return renderSaveBar(); }
-    S.cur = null; S.edit = null; S.sheet = null; location.hash = ''; return render(); }
+    if (!S.cur && S.view === 'roteiro') { S.view = 'hinario'; location.hash = ''; return render(); }
+    S.cur = null; S.edit = null; S.sheet = null; location.hash = S.view === 'roteiro' ? 'roteiro' : ''; return render(); }
   if (t.id === 'chordToggle') { showChords = !showChords; store.set('chords', showChords); return render(); }
   if (t.dataset.tom) { const k = (store.get('tom.' + S.cur, 0) + +t.dataset.tom + 18) % 12 - 6; store.set('tom.' + S.cur, k); return render(); }
   if (t.dataset.fs) { fontSize = Math.min(28, Math.max(14, fontSize + 2 * t.dataset.fs)); store.set('fs', fontSize); document.documentElement.style.setProperty('--fs', fontSize + 'px'); return; }
   if (t.dataset.nav) return goSong(+t.dataset.nav);
   if (t.id === 'startEdit') { if (needLogin()) { S.login = 'edit'; return render(); } return startEdit(); }
-  if (t.id === 'lCancel') { S.login = null; return render(); }
+  if (t.id === 'lCancel') { S.login = null; if (S.view === 'roteiro' && !S.cur) S.view = 'hinario'; return render(); }
   if (t.id === 'showHist') { S.showHist = !S.showHist; return render(); }
   if (t.dataset.revert != null) { const base = S.songs.find(s => s.id === S.cur); const v = base.hist[+t.dataset.revert];
     startEdit(); Object.assign(S.edit.draft, clone({ title: v.title, day: v.day, group: v.group, st: v.st, tail: v.tail || [] }));
     S.edit.text = songToText(S.edit.draft); markDirty(); S.msg = 'Versão carregada. Toque em “Salvar para todos” para confirmar.'; return render(); }
   if (t.id === 'newSong') { if (needLogin()) { S.login = 'new'; window.scrollTo(0, 0); return render(); } return newSong(); }
-  if (t.id === 'logout') { store.set('senha', ''); S.canWrite = null; (S.unsubs || []).forEach(u => u()); S.db = makeDb(''); subscribeAll(); return render(); }
+  if (t.id === 'logout') { S.rot = null; store.set('senha', ''); S.canWrite = null; (S.unsubs || []).forEach(u => u()); S.db = makeDb(''); subscribeAll(); return render(); }
   if (t.dataset.restore) return restoreTrash(t.dataset.restore);
   if (!S.edit) return;
   if (t.id === 'cancelEdit') { S.edit = null; S.sheet = null; S.selc = null; S.msg = ''; return render(); }
@@ -811,8 +917,8 @@ async function login(nome, senha) {
   S.db = makeDb(senha); subscribeAll();
   return null;
 }
-function loginHTML() {
-  return `<form class="note" id="loginForm" style="color:var(--ink)"><b>Para editar, entre com a senha da equipe.</b>
+function loginHTML(msg) {
+  return `<form class="note" id="loginForm" style="color:var(--ink)"><b>${esc(msg || 'Para editar, entre com a senha da equipe.')}</b>
     <div class="metaform" style="margin:10px 0 0">
       <label>Seu nome<input id="lNome" value="${esc(store.get('nome', ''))}" autocomplete="name" required></label>
       <label>Senha da equipe<input id="lSenha" type="password" autocomplete="current-password" required></label>
@@ -829,10 +935,11 @@ document.addEventListener('submit', async ev => {
   const err = await login(nome, senha);
   if (err) { $('#lMsg').textContent = err; return; }
   const next = S.login; S.login = null;
+  if (S.view === 'roteiro' && !S.cur) { S.rot = null; return render(); }
   if (next === 'new') newSong(); else if (S.cur) startEdit(); else render();
 });
 S.day = store.get('day', 'todas');
-{ const m = location.hash.match(/^#m-(.+)$/); if (m) S.cur = m[1]; }
+{ const m = location.hash.match(/^#m-(.+)$/); if (m) S.cur = m[1]; if (location.hash === '#roteiro') S.view = 'roteiro'; }
 render();
 
 let loadTimer = null;
