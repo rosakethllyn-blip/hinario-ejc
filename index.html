@@ -97,6 +97,12 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .ct{white-space:pre}
 .cl0{padding:0;width:0}
 .nochords .cl,.nochords .pre{display:none}
+.lyrics.fit{column-gap:22px}
+.lyrics.fit .stanza{break-inside:avoid;margin-bottom:.55em}
+.lyrics.fit .p,.lyrics.fit .p.hasch{line-height:1.2;margin:0 0 .12em}
+.lyrics.fit .cl{line-height:1.1;margin-bottom:0}
+.lyrics.fit .pre{margin:.15em 0 .05em}
+.fitbtn{white-space:nowrap}
 .nochords .p.hasch{line-height:1.5;margin-bottom:.35em}
 
 /* edição */
@@ -259,8 +265,35 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const store = { get(k, d) { try { const v = localStorage.getItem('ejc.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
                 set(k, v) { try { localStorage.setItem('ejc.' + k, JSON.stringify(v)); } catch {} } };
 
-let showChords = store.get('chords', true), fontSize = store.get('fs', 18);
+let showChords = store.get('chords', true), fontSize = store.get('fs', 18), fitMode = store.get('fit', false);
 document.documentElement.style.setProperty('--fs', fontSize + 'px');
+
+/* ---------- Encaixar: a música inteira na tela (fonte menor e, em tela larga, colunas) ---------- */
+function fitLyrics() {
+  const ly = document.querySelector('.lyrics.fit');
+  if (!ly) return;
+  const nav = document.querySelector('.songnav');
+  const top = ly.getBoundingClientRect().top + window.scrollY;
+  const avail = window.innerHeight - top - (nav ? nav.offsetHeight : 0) - 10;
+  const W = ly.clientWidth;
+  const maxCols = W >= 980 ? 3 : W >= 330 ? 2 : 1;
+  const fits = () => ly.scrollHeight <= avail && ly.scrollWidth <= W + 1;
+  let best = null;
+  for (let n = 1; n <= maxCols; n++) {
+    ly.style.columnCount = n > 1 ? n : '';
+    let lo = 8, hi = 28, ok = null;
+    while (hi - lo > 0.25) {                       // maior fonte que cabe com n colunas
+      const mid = (lo + hi) / 2; ly.style.fontSize = mid + 'px';
+      if (fits()) { ok = mid; lo = mid; } else hi = mid;
+    }
+    if (ok && (!best || ok > best.fs + 1.5)) best = { n, fs: ok };   // só usa mais colunas se a letra ficar bem maior
+  }
+  if (!best) best = { n: maxCols, fs: 8 };            // música enorme: no mínimo, rola um pouco
+  ly.style.columnCount = best.n > 1 ? best.n : '';
+  ly.style.fontSize = Math.floor(best.fs * 2) / 2 + 'px';
+}
+let fitTimer = 0;
+window.addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = setTimeout(fitLyrics, 120); });
 
 /* ---------- acordes / transposição ---------- */
 const SH = ['C','C#','D','Eb','E','F','F#','G','G#','A','Bb','B'];
@@ -436,9 +469,10 @@ function renderSong() {
     html += `<div class="tools songtools">
       <div class="tom" role="group" aria-label="Tom"><button data-tom="-1" aria-label="Meio tom abaixo">−</button><output>${k ? (k > 0 ? '+' : '') + k : 'Tom'}</output><button data-tom="1" aria-label="Meio tom acima">+</button></div>
       <button class="iconbtn" data-fs="-1" aria-label="Letra menor">A−</button><button class="iconbtn" data-fs="1" aria-label="Letra maior">A+</button>
+      <button class="iconbtn fitbtn${fitMode ? ' on' : ''}" id="fitBtn" aria-pressed="${fitMode}" title="Encaixar a música inteira na tela">⤢ Encaixar</button>
       ${S.canWrite !== false ? '<button class="primary editbtn" id="startEdit" title="Editar cifra" aria-label="Editar cifra">✎<span class="lbl-long"> Editar</span></button>' : ''}
     </div>`;
-    html += `<div class="lyrics${showChords ? '' : ' nochords'}">${lyricsHTML(song, k, false)}</div>`;
+    html += `<div class="lyrics${showChords ? '' : ' nochords'}${fitMode ? ' fit' : ''}">${lyricsHTML(song, k, false)}</div>`;
     html += `<div class="songfoot">${legendHTML()}${(base.hist || []).length && S.canWrite !== false ? '<button class="linkbtn" id="showHist">Versões anteriores</button>' : ''}</div>`;
     if (S.showHist) html += histHTML(base);
   } else {
@@ -665,6 +699,7 @@ function render() {
   renderSheet();
   $('#chordToggle').setAttribute('aria-pressed', String(showChords));
   $('#chordToggle').classList.toggle('on', showChords);
+  if (fitMode && S.cur && !S.edit) fitLyrics();
 }
 
 /* ---------- edição ---------- */
@@ -782,7 +817,9 @@ document.addEventListener('click', ev => {
     S.cur = null; S.edit = null; S.sheet = null; location.hash = S.view === 'roteiro' ? 'roteiro' : ''; return render(); }
   if (t.id === 'chordToggle') { showChords = !showChords; store.set('chords', showChords); return render(); }
   if (t.dataset.tom) { const k = (store.get('tom.' + S.cur, 0) + +t.dataset.tom + 18) % 12 - 6; store.set('tom.' + S.cur, k); return render(); }
-  if (t.dataset.fs) { fontSize = Math.min(28, Math.max(14, fontSize + 2 * t.dataset.fs)); store.set('fs', fontSize); document.documentElement.style.setProperty('--fs', fontSize + 'px'); return; }
+  if (t.id === 'fitBtn') { fitMode = !fitMode; store.set('fit', fitMode); window.scrollTo(0, 0); return render(); }
+  if (t.dataset.fs) { const wasFit = fitMode; if (fitMode) { fitMode = false; store.set('fit', false); }
+    fontSize = Math.min(28, Math.max(14, fontSize + 2 * t.dataset.fs)); store.set('fs', fontSize); document.documentElement.style.setProperty('--fs', fontSize + 'px'); if (wasFit) render(); return; }
   if (t.dataset.nav) return goSong(+t.dataset.nav);
   if (t.id === 'startEdit') { if (needLogin()) { S.login = 'edit'; return render(); } return startEdit(); }
   if (t.id === 'lCancel') { S.login = null; if (S.view === 'roteiro' && !S.cur) S.view = 'hinario'; return render(); }
