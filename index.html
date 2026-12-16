@@ -229,7 +229,7 @@ textarea.src{width:100%;min-height:55vh;border:1px solid var(--line);border-radi
     <div class="bar">
       <button class="iconbtn" id="back" hidden aria-label="Voltar para a lista">←</button>
       <h1 class="brand" id="brand"><small>Encontro de Jovens com Cristo</small>Hinário EJC 2026</h1>
-      <button class="iconbtn" id="roteiroBtn" title="Roteiro do encontro (equipe)">Roteiro</button>
+      <button class="iconbtn" id="roteiroBtn" title="Roteiro do encontro">Roteiro</button>
       <button class="iconbtn" id="chordToggle" aria-pressed="true" title="Mostrar ou esconder a cifra">Cifra</button>
     </div>
     <div id="listControls">
@@ -612,7 +612,7 @@ function syncAudio() {
   const au = host.querySelector('audio');
   au.addEventListener('play', () => { try { if ('mediaSession' in navigator && song) navigator.mediaSession.metadata = new MediaMetadata({ title: song.title, artist: 'Hinário EJC 2026', artwork: [{ src: 'icon-512.png', sizes: '512x512', type: 'image/png' }] }); } catch {} });
 }
-/* ---------- Roteiro do encontro (só com a senha da equipe) ---------- */
+/* ---------- Roteiro do encontro (aberto a todos) ---------- */
 const ROT_TABS = [['sexta', 'Sexta'], ['sabado', 'Sábado'], ['domingo', 'Domingo'], ['escala', 'Escala'], ['materiais', 'Materiais'], ['pontos', 'Pendências']];
 const ROT_DATA = { sexta: '2026-12-18', sabado: '2026-12-19', domingo: '2026-12-20' };
 const ROT_ALIAS = {
@@ -643,7 +643,7 @@ async function loadRoteiro() {
   try {
     const { data, error } = await client.from('hinario_docs').select('data').eq('col', 'roteiro').eq('id', 'encontro').maybeSingle();
     if (error) throw error;
-    if (!data) { S.rotErr = 'Sua senha não dá acesso ao roteiro. Saia e entre de novo com a senha da equipe.'; }
+    if (!data) { S.rotErr = 'O roteiro ainda não está disponível.'; }
     else S.rot = data.data;
   } catch (e) { S.rotErr = 'Não deu para carregar o roteiro. Confira a internet.'; }
   S.rotLoading = false; render();
@@ -652,9 +652,6 @@ function renderRoteiro() {
   $('#back').hidden = false; $('#listControls').hidden = true; $('#savebarHost').innerHTML = '';
   $('#brand').innerHTML = '<small>EJC Barbalha 2026</small>Roteiro do Encontro';
   let h = '';
-  if (needLogin() || S.login === 'roteiro') {
-    main.innerHTML = loginHTML('Para ver o roteiro, entre com a senha da equipe.'); return;
-  }
   if (!S.rot) { main.innerHTML = `<div class="note">${S.rotErr ? '<b>' + esc(S.rotErr) + '</b>' : 'Carregando o roteiro…'}</div>`; if (!S.rotLoading && !S.rotErr) loadRoteiro(); return; }
   const tab = S.rotTab || (rotAgora() || {}).dia || 'sexta';
   h += `<div class="rot-head"><h2>${esc(S.rot.titulo)}</h2><p>Atualizado em ${esc(S.rot.atualizado)} · toque numa música para abrir a letra e a cifra</p></div>`;
