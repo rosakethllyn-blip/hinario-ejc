@@ -680,7 +680,7 @@ function renderRoteiro() {
     h += '<div class="rot-lista">';
     for (const l of L) {
       if (/^(Sexta-feira|Sábado|Domingo) ·/.test(l) || /^(Na plenária)$/.test(l)) h += `<h3>${esc(l)}</h3>`;
-      else if (/^(Turno da|HOMENS$|MULHERES$)/.test(l)) h += `<div class="lbl2">${esc(l)}</div>`;
+      else if (/^(Turno da|HOMENS$|MULHERES$|\d{2}h\d{2} às \d{2}h\d{2}$)/.test(l)) h += `<div class="lbl2">${esc(l)}</div>`;
       else if (/^\d+\.$/.test(l)) h += `<p><b>${esc(l)}</b> `;
       else h += `<p>${esc(l.replace(/^•\s*/, '• '))}</p>`;
     }
