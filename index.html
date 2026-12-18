@@ -265,7 +265,7 @@ textarea.src{width:100%;min-height:55vh;border:1px solid var(--line);border-radi
 const SUPABASE_URL = 'https://ggvsiopkjzlwaqclhmfw.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdndnNpb3Branpsd2FxY2xobWZ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM4NzU3NzIsImV4cCI6MjEwOTQ1MTc3Mn0.8BLvRjG4kKxQI3NkW_rVn-V-1Wh1kHW7fGD5O_5QGpA';
 (() => {
-const DAYS = [['sexta','Sexta','18 de dezembro'],['sabado','Sábado','19 de dezembro'],['domingo','Domingo','20 de dezembro'],['transito','Trânsito','Músicas de trânsito']];
+const DAYS = [['sexta','Sexta','18 de dezembro'],['sabado','Sábado','19 de dezembro'],['domingo','Domingo','20 de dezembro'],['transito','Trânsito','Músicas de trânsito'],['palestras','Palestras','Músicas das palestras']];
 const DAYNAME = Object.fromEntries(DAYS.map(d => [d[0], d[1]]));
 const S = { songs: [], trash: [], db: null, user: null, uid: null, canWrite: null, loaded: false,
   day: 'todas', q: '', cur: null, edit: null, textMode: false, sheet: null, saving: false, msg: '', names: {} };
@@ -637,8 +637,10 @@ const ROT_ALIAS = {
 };
 function rotNorm(s) { return norm(String(s).replace(/\([^)]*\)/g, '').replace(/[“”"!?…]/g, '').replace(/\s+/g, ' ').trim()); }
 function rotSong(text, day) {
-  const k = rotNorm(text); const alvo = ROT_ALIAS[k] ? norm(ROT_ALIAS[k]) : k;
-  const c = S.songs.filter(s => norm(s.title) === alvo || rotNorm(s.title) === alvo);
+  let k = rotNorm(text), alvo = ROT_ALIAS[k] ? norm(ROT_ALIAS[k]) : k;
+  const acha = a => S.songs.filter(s => norm(s.title) === a || rotNorm(s.title) === a);
+  let c = acha(alvo);
+  if (!c.length && / – /.test(k)) { k = k.split(' – ')[0].trim(); c = acha(ROT_ALIAS[k] ? norm(ROT_ALIAS[k]) : k); }   // "Música (Autor) – Quem canta"
   if (!c.length) return null;
   return (c.find(s => s.day === day) || c.find(s => s.day === 'transito') || c[0]).id;
 }
