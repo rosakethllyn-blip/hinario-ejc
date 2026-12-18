@@ -673,13 +673,12 @@ function rotProgresso(dia) {
   res.atraso = atraso; res.k = k; return res;
 }
 async function toggleFeito(key) {
-  if (needLogin()) { S.login = 'rotfeito'; window.scrollTo(0, 0); return render(); }
   const F = S.feitos || (S.feitos = {}), had = F[key];
-  if (had) delete F[key]; else F[key] = { at: Date.now(), by: S.uid || '' };
+  if (had) delete F[key]; else F[key] = { at: Date.now() };
   render();
   try { const d = S.db.collection('rotfeito').doc(key); if (had) await d.delete(); else await d.set(F[key]); }
   catch (err) { if (had) F[key] = had; else delete F[key]; render();
-    alertNote(err && err.code === 'invalid_argument' ? 'A senha da equipe está errada. Saia e entre de novo.' : 'Não deu para salvar a marcação. Confira a internet.'); }
+    alertNote(err && err.code === 'invalid_argument' ? 'Não deu para salvar a marcação.' : 'Não deu para salvar a marcação. Confira a internet.'); }
 }
 async function loadRoteiro() {
   if (typeof client === 'undefined' || !client) return;   // ainda conectando: tenta de novo no próximo desenho da tela
@@ -701,7 +700,6 @@ function renderRoteiro() {
   h += `<div class="rot-head"><h2>${esc(S.rot.titulo)}</h2><p>Atualizado em ${esc(S.rot.atualizado)} · toque numa música para abrir a letra e a cifra</p></div>`;
   h += `<div class="rot-tabs" role="group" aria-label="Parte do roteiro">${ROT_TABS.map(([v, l]) => `<button class="tab" data-rottab="${v}" aria-pressed="${tab === v}">${l}</button>`).join('')}</div>`;
   const dia = S.rot.dias.find(d => d.id === tab);
-  if (S.login === 'rotfeito') h += loginHTML('Para marcar o que já passou, entre com a senha da equipe.');
   if (dia) {
     const ag = rotAgora(), P = rotProgresso(dia), F = S.feitos || {};
     let sinal = '';
