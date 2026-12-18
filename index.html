@@ -146,6 +146,18 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background
 .rot-musica{background:none;border:0;padding:0;color:var(--chord);font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer;text-align:left;font-size:14.5px}
 .rot-musica::before{content:"♪ ";text-decoration:none;display:inline-block;margin-right:2px}
 .rot-lista p{margin:6px 0;font-size:14.5px}
+.rot-prog{position:sticky;top:var(--hdr,56px);z-index:3;background:var(--paper,#faf9f1);padding:10px 0 8px;margin:4px 0 4px;border-bottom:1px solid var(--line)}
+.rot-prog .lin{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:13.5px}
+.rot-prog .pct{font-weight:800;font-size:20px;color:var(--wine);font-variant-numeric:tabular-nums}
+.rot-prog .bar{height:8px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:6px}
+.rot-prog .bar i{display:block;height:8px;background:var(--wine);border-radius:999px;transition:width .3s}
+.rot-sinal{display:inline-block;font-weight:700;font-size:12.5px;border-radius:999px;padding:3px 10px;margin-left:auto}
+.rot-sinal.ok{background:#dff1e1;color:#1e5b2a}.rot-sinal.atraso{background:#fbe0dc;color:#9b1c10}.rot-sinal.leve{background:#fdf0cf;color:#7a5300}
+.rot-check{display:flex;align-items:center;justify-content:center;width:30px;height:30px;margin-top:6px;border-radius:50%;border:2px solid var(--wine);background:none;color:#fff;font-size:17px;font-weight:800;cursor:pointer;padding:0}
+.rot-check[aria-pressed=true]{background:var(--wine)}
+.rot-item.feito .rot-tit{text-decoration:line-through;text-decoration-color:var(--muted)}
+.rot-item.feito>div:last-child{opacity:.55}
+.rot-quando{font-size:11px;color:var(--muted);margin-top:3px;line-height:1.2}
 .rot-lista h3{font-size:15px;margin:16px 0 4px;color:var(--wine)}
 .rot-lista .lbl2{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-top:8px}
 .tag.ed{color:var(--wine);border-color:var(--wine-soft);background:var(--wine-soft)}
@@ -637,6 +649,38 @@ function rotAgora() {
   (S.rot.dias.find(d => d.id === dia) || { itens: [] }).itens.forEach((it, i) => { const [h, m] = it.hora.split('h').map(Number); if (h * 60 + m <= min) atual = i; });
   return atual == null ? null : { dia, i: atual };
 }
+function rotMin(h) { const m = String(h).match(/^(\d{1,2})h(\d{2})$/); return m ? +m[1] * 60 + +m[2] : null; }
+function rotKey(dia, it) { return (dia + '-' + it.hora + '-' + norm(it.titulo).replace(/[^a-z0-9]+/g, '-')).slice(0, 90); }
+function fmtDur(m) { m = Math.round(m); const h = Math.floor(m / 60), r = m % 60; return h ? h + 'h' + (r ? ' ' + String(r).padStart(2, '0') + 'min' : '') : r + ' min'; }
+function hojeISO() { const a = new Date(); return a.getFullYear() + '-' + String(a.getMonth() + 1).padStart(2, '0') + '-' + String(a.getDate()).padStart(2, '0'); }
+/* progresso do dia: % de momentos já passados e atraso em relação à hora prevista */
+function rotProgresso(dia) {
+  const itens = dia.itens, n = itens.length, F = S.feitos || {};
+  const feito = itens.map(it => !!F[rotKey(dia.id, it)]);
+  const nf = feito.filter(Boolean).length;
+  const res = { n, nf, pct: n ? Math.round(nf * 100 / n) : 0, atraso: null };
+  if (ROT_DATA[dia.id] !== hojeISO()) return res;          // atraso só no dia de hoje
+  const agora = new Date(), now = agora.getHours() * 60 + agora.getMinutes();
+  const k = feito.indexOf(false);                          // primeiro momento ainda não concluído
+  if (k < 0) { res.atraso = 0; res.fim = true; return res; }
+  let atraso = 0;
+  const fim = k + 1 < n ? rotMin(itens[k + 1].hora) : null; // quando o momento atual deveria terminar
+  if (fim != null && now > fim) atraso = now - fim;
+  if (k > 0 && feito[k - 1]) {                             // o anterior terminou depois do previsto?
+    const f = F[rotKey(dia.id, itens[k - 1])], ini = rotMin(itens[k].hora);
+    if (f && f.at && ini != null) { const d = new Date(f.at); const t = d.getHours() * 60 + d.getMinutes(); if (t - ini > atraso) atraso = t - ini; }
+  }
+  res.atraso = atraso; res.k = k; return res;
+}
+async function toggleFeito(key) {
+  if (needLogin()) { S.login = 'rotfeito'; window.scrollTo(0, 0); return render(); }
+  const F = S.feitos || (S.feitos = {}), had = F[key];
+  if (had) delete F[key]; else F[key] = { at: Date.now(), by: S.uid || '' };
+  render();
+  try { const d = S.db.collection('rotfeito').doc(key); if (had) await d.delete(); else await d.set(F[key]); }
+  catch (err) { if (had) F[key] = had; else delete F[key]; render();
+    alertNote(err && err.code === 'invalid_argument' ? 'A senha da equipe está errada. Saia e entre de novo.' : 'Não deu para salvar a marcação. Confira a internet.'); }
+}
 async function loadRoteiro() {
   if (typeof client === 'undefined' || !client) return;   // ainda conectando: tenta de novo no próximo desenho da tela
   S.rotErr = ''; S.rotLoading = true; render();
@@ -657,12 +701,23 @@ function renderRoteiro() {
   h += `<div class="rot-head"><h2>${esc(S.rot.titulo)}</h2><p>Atualizado em ${esc(S.rot.atualizado)} · toque numa música para abrir a letra e a cifra</p></div>`;
   h += `<div class="rot-tabs" role="group" aria-label="Parte do roteiro">${ROT_TABS.map(([v, l]) => `<button class="tab" data-rottab="${v}" aria-pressed="${tab === v}">${l}</button>`).join('')}</div>`;
   const dia = S.rot.dias.find(d => d.id === tab);
+  if (S.login === 'rotfeito') h += loginHTML('Para marcar o que já passou, entre com a senha da equipe.');
   if (dia) {
-    const ag = rotAgora();
+    const ag = rotAgora(), P = rotProgresso(dia), F = S.feitos || {};
+    let sinal = '';
+    if (P.atraso != null) {
+      if (P.fim) sinal = '<span class="rot-sinal ok">Dia concluído</span>';
+      else if (P.atraso >= 15) sinal = `<span class="rot-sinal atraso">Atrasado ${fmtDur(P.atraso)}</span>`;
+      else if (P.atraso > 0) sinal = `<span class="rot-sinal leve">Atrasado ${fmtDur(P.atraso)}</span>`;
+      else sinal = '<span class="rot-sinal ok">No horário</span>';
+    }
+    h += `<div class="rot-prog" aria-live="polite"><div class="lin"><span class="pct">${P.pct}%</span><span>${P.nf} de ${P.n} momentos já passaram</span>${sinal}</div><div class="bar"><i style="width:${P.pct}%"></i></div></div>`;
     dia.itens.forEach((it, i) => {
       const agora = ag && ag.dia === dia.id && ag.i === i;
       const badge = it.tipo === 'circulo' ? '<span class="rot-badge">Círculo</span>' : it.tipo === 'sociodrama' ? '<span class="rot-badge">Sociodrama</span>' : it.tipo === 'po' ? '<span class="rot-badge">Pó</span>' : '';
-      h += `<div class="rot-item${agora ? ' agora' : ''}"${agora ? ' id="rotAgora"' : ''}><div class="rot-hora">${esc(it.hora)}</div><div>`;
+      const key = rotKey(dia.id, it), f = F[key];
+      const quando = f && f.at ? new Date(f.at).toTimeString().slice(0, 5).replace(':', 'h') : '';
+      h += `<div class="rot-item${agora ? ' agora' : ''}${f ? ' feito' : ''}"${agora ? ' id="rotAgora"' : ''}><div class="rot-hora">${esc(it.hora)}<button class="rot-check" data-feito="${esc(key)}" aria-pressed="${!!f}" title="${f ? 'Desmarcar' : 'Marcar como já passou'}" aria-label="${f ? 'Desmarcar' : 'Marcar como já passou'}: ${esc(it.titulo)}">${f ? '✓' : ''}</button>${quando ? `<div class="rot-quando">feito ${quando}</div>` : ''}</div><div>`;
       h += `<div class="rot-tit">${badge}${esc(it.titulo)}${agora ? ' <span class="rot-badge">agora</span>' : ''}</div>`;
       if (it.palestrante) h += `<div class="rot-fala">Palestrante: <b>${esc(it.palestrante)}</b></div>`;
       for (const b of it.blocos) {
@@ -687,6 +742,7 @@ function renderRoteiro() {
     h += '</div>';
   }
   main.innerHTML = h;
+  const hd = document.querySelector('header.top'); if (hd) document.documentElement.style.setProperty('--hdr', hd.offsetHeight + 'px');
   const el = document.getElementById('rotAgora'); if (el && !S.rotScrolled) { S.rotScrolled = true; el.scrollIntoView({ block: 'center' }); }
 }
 function render() {
@@ -805,6 +861,7 @@ function alertNote(t) { const d = document.createElement('div'); d.className = '
 /* ---------- eventos ---------- */
 document.addEventListener('click', ev => {
   const t = ev.target.closest('.pill, button, .k'); if (!t) return;
+  if (t.dataset.feito) return toggleFeito(t.dataset.feito);
   if (t.dataset.rottab) { S.rotTab = t.dataset.rottab; window.scrollTo(0, 0); return render(); }
   if (t.id === 'roteiroBtn') { S.view = S.view === 'roteiro' && !S.cur ? 'hinario' : 'roteiro'; S.cur = null; S.edit = null; location.hash = S.view === 'roteiro' ? 'roteiro' : ''; window.scrollTo(0, 0); return render(); }
   if (t.matches('.tab')) { S.day = t.dataset.day; store.set('day', S.day); return render(); }
@@ -819,7 +876,7 @@ document.addEventListener('click', ev => {
     fontSize = Math.min(28, Math.max(14, fontSize + 2 * t.dataset.fs)); store.set('fs', fontSize); document.documentElement.style.setProperty('--fs', fontSize + 'px'); if (wasFit) render(); return; }
   if (t.dataset.nav) return goSong(+t.dataset.nav);
   if (t.id === 'startEdit') { if (needLogin()) { S.login = 'edit'; return render(); } return startEdit(); }
-  if (t.id === 'lCancel') { S.login = null; if (S.view === 'roteiro' && !S.cur) S.view = 'hinario'; return render(); }
+  if (t.id === 'lCancel') { const era = S.login; S.login = null; if (S.view === 'roteiro' && !S.cur && era !== 'rotfeito') S.view = 'hinario'; return render(); }
   if (t.id === 'showHist') { S.showHist = !S.showHist; return render(); }
   if (t.dataset.revert != null) { const base = S.songs.find(s => s.id === S.cur); const v = base.hist[+t.dataset.revert];
     startEdit(); Object.assign(S.edit.draft, clone({ title: v.title, day: v.day, group: v.group, st: v.st, tail: v.tail || [] }));
@@ -969,9 +1026,10 @@ document.addEventListener('submit', async ev => {
   const err = await login(nome, senha);
   if (err) { $('#lMsg').textContent = err; return; }
   const next = S.login; S.login = null;
-  if (S.view === 'roteiro' && !S.cur) { S.rot = null; return render(); }
+  if (S.view === 'roteiro' && !S.cur) { if (next !== 'rotfeito') S.rot = null; return render(); }
   if (next === 'new') newSong(); else if (S.cur) startEdit(); else render();
 });
+setInterval(() => { if (S.view === 'roteiro' && !S.cur && !S.login && !document.hidden) render(); }, 60000);   // atualiza o atraso a cada minuto
 S.day = store.get('day', 'todas');
 { const m = location.hash.match(/^#m-(.+)$/); if (m) S.cur = m[1]; if (location.hash === '#roteiro') S.view = 'roteiro'; }
 render();
@@ -988,7 +1046,8 @@ function subscribeAll() {
     if (S.sheet) { const i = $('#chIn'); if (i) S.sheet.val = i.value; }
     if (!(S.edit && S.textMode && document.activeElement && document.activeElement.id === 'src')) render(); else renderSaveBar();
   }, err => { clearTimeout(loadTimer); if (!S.loaded) { S.loaded = true; main.innerHTML = `<div class="note"><b>Não deu para carregar as músicas.</b><br>Confira a internet e abra o link de novo.</div>`; } }),
-  db.collection('trash').onSnapshot(snap => { S.trash = snap.docs.map(d => ({ id: d.id, ...d.data() })); if (!S.cur && !S.login) renderList(); }, () => {})];
+  db.collection('trash').onSnapshot(snap => { S.trash = snap.docs.map(d => ({ id: d.id, ...d.data() })); if (!S.cur && !S.login) renderList(); }, () => {}),
+  db.collection('rotfeito').onSnapshot(snap => { S.feitos = Object.fromEntries(snap.docs.map(d => [d.id, d.data()])); if (S.view === 'roteiro' && !S.cur) render(); }, () => {})];
 }
 (async () => {
   if (!window.supabase || /COLE_AQUI/.test(SUPABASE_URL)) { main.innerHTML = `<div class="note"><b>O hinário ainda não foi conectado ao banco de dados.</b><br>Assim que a configuração do Supabase for colocada, as músicas aparecem aqui.</div>`; return; }
